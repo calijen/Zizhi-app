@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { 
   BookOpen, 
   Search, 
@@ -11,12 +11,17 @@ import {
   Star, 
   Zap, 
   Feather, 
-  Layers,
-  Sparkles
+  Layers 
 } from 'lucide-react';
 import { Logo } from './icons';
 import AuthView from './AuthView';
 import { auth } from '../firebase';
+import {
+  HeroAppInterfaceSvg,
+  ReaderNotebookUiSvg,
+  FlashcardsUiSvg,
+  AiLibrarianUiSvg,
+} from './LandingIllustrations';
 
 interface LandingViewProps {
   onEnter: () => void;
@@ -26,43 +31,43 @@ interface LandingViewProps {
 const FAQ_ITEMS = [
   {
     question: "Is Zizhi local-first and private?",
-    answer: "Yes! Your uploaded EPUBs, PDFs, highlights, side notes, and notebooks are stored locally in your browser's IndexedDB engine. Signing in syncs your quotes and notes to Firebase securely."
+    answer: "Yes. Your uploaded EPUBs, PDFs, highlights, side notes, and notebooks are stored locally in your browser's IndexedDB engine. Signing in syncs your quotes and notes to Firebase securely."
   },
   {
     question: "What book formats are supported?",
-    answer: "Zizhi supports native EPUB and PDF file uploads. You can read with custom serif and sans-serif fonts, adjustable line spacing, sepia or dark themes, and full text rendering."
+    answer: "Zizhi supports native EPUB and PDF file uploads with custom serif and sans-serif fonts, adjustable line spacing, and multiple reading themes."
   },
   {
     question: "How does the Zizhi AI Librarian work?",
-    answer: "Zizhi connects to Gemini 3.6 Flash via a secure server-side API proxy. It reads your saved highlights to answer questions, discover cross-book themes, filter quotes semantically, and generate 800-word audio summaries."
+    answer: "Zizhi connects via a secure server-side API proxy to read your saved highlights, answer cross-book questions, filter quotes semantically, and generate audio summaries."
   },
   {
     question: "Can I export my highlights and quote cards?",
-    answer: "Absolutely. You can generate custom visual quote cards in multiple aesthetic presets and aspect ratios to download as high-resolution PNGs for sharing."
+    answer: "Yes. You can generate custom visual quote cards in multiple presets and download them as high-resolution PNGs, or export your notebook pages to PDF."
   },
   {
-    question: "Do I need to create an account to start reading?",
-    answer: "Yes, simply sign in or create a free account to start reading, taking notes, and saving your library."
+    question: "Do I need an account to start reading?",
+    answer: "Yes—simply sign in or create a free account to start reading, taking notes, and saving your library."
   }
 ];
 
 const TESTIMONIALS = [
   {
-    quote: "Zizhi completely changed how I prepare lecture notes. Having my side notes, quote collections, and AI library chat in one local-first tool is revolutionary.",
+    quote: "Zizhi changed how I prepare lecture notes. Having my side notes, quote collections, and AI library chat in one local-first tool is essential.",
     author: "Dr. Aris Thorne",
     role: "Professor of Literature & History",
     tag: "Verified Scholar",
     bg: "bg-[#FFF9C4]"
   },
   {
-    quote: "The 3D flashcard recall system and quote export feature make sharing insights on Substack so aesthetic and seamless. Finally, an app that values deep reading over streaks.",
+    quote: "The 3D flashcard recall system and quote export feature make sharing insights effortless. Finally, an app that values deep reading over streaks.",
     author: "Maya Lin",
     role: "Independent Essayist & Researcher",
     tag: "Active Reader",
     bg: "bg-[#E0F7FA]"
   },
   {
-    quote: "Most reading trackers just want me to finish 50 books a year. Zizhi actually helps me synthesize concepts across Nietzsche, McLuhan, and Harari.",
+    quote: "Most reading trackers just want me to finish 50 books a year. Zizhi helps me synthesize concepts across Nietzsche, McLuhan, and Harari.",
     author: "Samuel Vance",
     role: "Philosophy Student & Writer",
     tag: "Power User",
@@ -105,20 +110,20 @@ const LandingView: React.FC<LandingViewProps> = ({ onEnter, onLogin }) => {
 
       {/* Navigation Header */}
       <header className="sticky top-0 z-50 bg-[#FAF7F0]/95 backdrop-blur-md w-full border-b-3 sm:border-b-4 border-black px-4 sm:px-8 py-3 sm:py-4">
-        <div className="max-w-7xl mx-auto flex justify-between items-center gap-2">
+        <div className="max-w-7xl mx-auto flex justify-between items-center gap-8">
           <Logo />
 
           <nav className="hidden md:flex items-center gap-6 text-xs font-black uppercase tracking-wider">
-            <button onClick={() => scrollToSection('features')} className="hover:text-[#D97706] transition-colors">Features</button>
-            <button onClick={() => scrollToSection('about')} className="hover:text-[#D97706] transition-colors">About</button>
-            <button onClick={() => scrollToSection('testimonials')} className="hover:text-[#D97706] transition-colors">Reviews</button>
-            <button onClick={() => scrollToSection('faq')} className="hover:text-[#D97706] transition-colors">FAQ</button>
+            <button onClick={() => scrollToSection('features')} className="hover:text-[#D97706] transition-colors whitespace-nowrap shrink-0">Features</button>
+            <button onClick={() => scrollToSection('about')} className="hover:text-[#D97706] transition-colors whitespace-nowrap shrink-0">About</button>
+            <button onClick={() => scrollToSection('testimonials')} className="hover:text-[#D97706] transition-colors whitespace-nowrap shrink-0">Reviews</button>
+            <button onClick={() => scrollToSection('faq')} className="hover:text-[#D97706] transition-colors whitespace-nowrap shrink-0">FAQ</button>
           </nav>
           
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center shrink-0">
             <button 
               onClick={handleStart}
-              className="bg-[#FFCC00] text-black border-2 border-black shadow-[3px_3px_0_black] hover:bg-[#FFE055] active:translate-x-[1px] active:translate-y-[1px] px-5 sm:px-6 py-2.5 text-xs font-black uppercase tracking-wider transition-all"
+              className="bg-[#FFCC00] text-black border-2 border-black shadow-[3px_3px_0_black] hover:bg-[#FFE055] active:translate-x-[1px] active:translate-y-[1px] px-5 sm:px-6 py-2.5 text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0"
             >
               Start Reading
             </button>
@@ -146,7 +151,7 @@ const LandingView: React.FC<LandingViewProps> = ({ onEnter, onLogin }) => {
               ZIZHI HELPS YOU LEARN FROM THEM.
             </h2>
 
-            {/* Feature Indicator Cards */}
+            {/* Feature Indicator Strip (Non-clickable) */}
             <div className="w-full grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
               <div className="p-2.5 sm:p-3 border-2 border-black bg-white shadow-[2px_2px_0_black] flex items-center gap-2">
                 <div className="w-6 h-6 sm:w-7 sm:h-7 bg-[#FFCC00] border border-black flex items-center justify-center shrink-0">
@@ -189,57 +194,10 @@ const LandingView: React.FC<LandingViewProps> = ({ onEnter, onLogin }) => {
             </div>
           </div>
 
-          {/* Hero Right Column */}
-          <div className="lg:col-span-6 relative flex justify-center items-center py-4 sm:py-6">
-            <div className="relative w-full max-w-md sm:max-w-lg bg-[#00E5FF] border-3 sm:border-4 border-black shadow-[8px_8px_0_black] sm:shadow-[12px_12px_0_black] p-4 sm:p-6 flex flex-col justify-between overflow-hidden min-h-[280px] sm:min-h-[340px]">
-              <div className="absolute inset-0 bg-[radial-gradient(#000_1.5px,transparent_1.5px)] [background-size:16px_16px] opacity-15 pointer-events-none" />
-
-              <div className="relative bg-[#FFFDF5] border-2 sm:border-3 border-black p-4 sm:p-5 shadow-[4px_4px_0_black] sm:shadow-[6px_6px_0_black] w-[90%] sm:w-[88%] z-10 font-serif">
-                <div className="text-[9px] font-sans font-bold uppercase tracking-widest text-black/50 mb-2 border-b border-black/10 pb-1">
-                  CHAPTER IV: THE HORIZON
-                </div>
-
-                <div className="text-xl sm:text-2xl font-black text-black mb-1">“</div>
-                
-                <p className="text-xs sm:text-sm font-medium leading-relaxed text-black/90 mb-2.5 bg-[#FFCC00] p-2 border-l-3 border-black">
-                  This seems promising. The good news is that you no longer have to wave the flashlight in the air; all you need do is point and click.
-                </p>
-
-                <p className="text-[11px] sm:text-xs text-black/70 leading-relaxed font-serif">
-                  The bad news is that one of the first messages you try to send turns out to require 131 blinks of light!
-                </p>
-              </div>
-
-              <div className="absolute top-2 right-2 sm:top-3 sm:right-3 w-[58%] sm:w-[52%] bg-white border-2 sm:border-3 border-black p-3 shadow-[4px_4px_0_black] sm:shadow-[6px_6px_0_black] z-20 font-sans transform rotate-2">
-                <div className="flex items-center justify-between border-b border-black pb-1 mb-1.5">
-                  <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-widest">NOTEBOOK</span>
-                  <div className="flex gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-black" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 border border-black" />
-                  </div>
-                </div>
-
-                <p className="font-serif italic text-[11px] sm:text-xs text-black/80 leading-snug mb-1.5">
-                  How communication changes when tech changes.
-                </p>
-
-                <div className="bg-[#FFF9C4] border border-black p-1.5 text-[9px] sm:text-[10px] font-sans font-bold text-black shadow-[1px_1px_0_black]">
-                  Reminds me of Marshall McLuhan: "The medium is the message."
-                </div>
-              </div>
-
-              <div className="absolute -bottom-1 right-2 sm:bottom-2 sm:right-3 bg-[#FFCC00] border-2 sm:border-3 border-black p-2.5 sm:p-3 shadow-[4px_4px_0_black] sm:shadow-[6px_6px_0_black] z-30 max-w-[200px] sm:max-w-[240px]">
-                <div className="flex items-center justify-between border-b border-black pb-1 mb-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-4 h-4 bg-black text-white flex items-center justify-center font-black text-[9px]">Z</div>
-                    <span className="text-[9px] font-black uppercase tracking-wider">ZIZHI AI LIBRARIAN</span>
-                  </div>
-                </div>
-                <p className="text-[11px] sm:text-xs font-black text-black">
-                  What ideas keep coming up in my books?
-                </p>
-              </div>
-
+          {/* Hero Right Column: Actual App Interface Vector Schematic */}
+          <div className="lg:col-span-6 relative flex justify-center items-center py-2 sm:py-4">
+            <div className="w-full max-w-xl">
+              <HeroAppInterfaceSvg />
             </div>
           </div>
 
@@ -250,17 +208,17 @@ const LandingView: React.FC<LandingViewProps> = ({ onEnter, onLogin }) => {
       <div className="bg-black text-white py-3 sm:py-4 border-y-3 sm:border-y-4 border-black overflow-hidden select-none">
         <div className="flex whitespace-nowrap animate-marquee gap-8 text-[11px] sm:text-xs font-black uppercase tracking-[0.2em]">
           <span>★ LOCAL-FIRST E-READER</span>
-          <span>★ SIDE-MARGIN NOTES</span>
+          <span>★ SPIRAL NOTEBOOK & SIDE NOTES</span>
           <span>★ 3D FLASHCARD RECALL</span>
-          <span>★ GEMINI AI LIBRARIAN</span>
+          <span>★ ZIZHI AI LIBRARIAN</span>
           <span>★ LOCAL-FIRST E-READER</span>
-          <span>★ SIDE-MARGIN NOTES</span>
+          <span>★ SPIRAL NOTEBOOK & SIDE NOTES</span>
           <span>★ 3D FLASHCARD RECALL</span>
-          <span>★ GEMINI AI LIBRARIAN</span>
+          <span>★ ZIZHI AI LIBRARIAN</span>
         </div>
       </div>
 
-      {/* PRODUCT FEATURES SECTION */}
+      {/* PRODUCT FEATURES SECTION (3 Core Engines) */}
       <section id="features" className="max-w-7xl mx-auto px-4 sm:px-8 py-12 sm:py-20">
         <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16 space-y-3 sm:space-y-4">
           <div className="inline-block bg-[#00E5FF] text-black font-black text-xs uppercase tracking-[0.2em] px-3 py-1 border-2 border-black shadow-[2px_2px_0_black]">
@@ -270,187 +228,160 @@ const LandingView: React.FC<LandingViewProps> = ({ onEnter, onLogin }) => {
             BUILT FOR ACTIVE LEARNERS
           </h2>
           <p className="font-serif text-base sm:text-lg text-black/80">
-            Everything you need to turn temporary reading into a lifetime of organized, synthesized wisdom.
+            Turn everyday reading into an organized, searchable second brain.
           </p>
         </div>
 
         <div className="space-y-12 sm:space-y-16">
           {/* Feature 1 */}
           <div className="bg-white border-3 sm:border-4 border-black p-5 sm:p-8 lg:p-10 shadow-[6px_6px_0_black] sm:shadow-[10px_10px_0_black] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-6 space-y-4 sm:space-y-5">
+            <div className="lg:col-span-5 space-y-4 sm:space-y-5">
               <div className="inline-flex items-center gap-2 bg-[#FFCC00] border-2 border-black px-3 py-1 text-xs font-black uppercase tracking-wider shadow-[2px_2px_0_black]">
                 <BookOpen className="w-4 h-4 text-black" />
-                <span>01 / E-Reader & Side Notes</span>
+                <span>01. E-Reader & Notebook</span>
               </div>
               <h3 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight">
                 Read Without Passive Skimming
               </h3>
               <p className="font-serif text-sm sm:text-base text-black/80 leading-relaxed">
-                Upload your EPUBs and PDFs into a high-performance, clutter-free reader. Highlight passages in custom colors and type side notes as your thoughts arise.
+                Upload EPUBs and PDFs into a crisp reader paired with a spiral-bound notebook for side notes, sticky bookmarks, sketches, and embedded images.
               </p>
               <ul className="space-y-2 text-xs font-black uppercase tracking-wider text-black/80 pt-1">
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#8B4513]" /> Side-margin annotation panel
+                  <CheckCircle2 className="w-4 h-4 text-[#8B4513] shrink-0" /> Chapters & highlights sidebar
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#8B4513]" /> Custom serif & sans font typography
+                  <CheckCircle2 className="w-4 h-4 text-[#8B4513] shrink-0" /> Freehand ink, sticky notes & image clips
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#8B4513]" /> AI-generated 800-word audio summaries
+                  <CheckCircle2 className="w-4 h-4 text-[#8B4513] shrink-0" /> 800-word audio summaries per book
                 </li>
               </ul>
             </div>
 
-            <div className="lg:col-span-6 bg-[#FAF7F0] border-2 sm:border-3 border-black p-5 sm:p-6 shadow-[4px_4px_0_black] sm:shadow-[6px_6px_0_black] font-serif space-y-4">
-              <div className="flex justify-between items-center border-b-2 border-black pb-2 text-xs font-sans font-bold uppercase text-black/60">
-                <span>READER PREVIEW</span>
-                <span>SEPIA THEME</span>
-              </div>
-              <p className="text-xs sm:text-sm leading-relaxed text-black/90">
-                “To live is to suffer, to survive is to find some meaning in the suffering.”
-              </p>
-              <div className="bg-[#FFCC00] border-2 border-black p-3 text-xs font-sans font-bold text-black shadow-[3px_3px_0_black]">
-                Side note: Core thesis of Frankl's logotherapy.
-              </div>
+            <div className="lg:col-span-7">
+              <ReaderNotebookUiSvg />
             </div>
           </div>
 
           {/* Feature 2 */}
           <div className="bg-white border-3 sm:border-4 border-black p-5 sm:p-8 lg:p-10 shadow-[6px_6px_0_black] sm:shadow-[10px_10px_0_black] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-6 space-y-4 sm:space-y-5">
+            <div className="lg:col-span-7 order-2 lg:order-1">
+              <FlashcardsUiSvg />
+            </div>
+
+            <div className="lg:col-span-5 order-1 lg:order-2 space-y-4 sm:space-y-5">
               <div className="inline-flex items-center gap-2 bg-[#00E5FF] border-2 border-black px-3 py-1 text-xs font-black uppercase tracking-wider shadow-[2px_2px_0_black]">
                 <Layers className="w-4 h-4 text-black" />
-                <span>02 / Active Recall & Cards</span>
+                <span>02. Active Recall & Cards</span>
               </div>
               <h3 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight">
                 Retain Key Insights Forever
               </h3>
               <p className="font-serif text-sm sm:text-base text-black/80 leading-relaxed">
-                Flip through saved highlights on tactile 3D index cards. Filter quotes semantically using Gemini AI to review concepts by author, book, or philosophical domain.
+                Flip through saved highlights on 3D index cards, filter passages semantically by topic or author, and export crisp quote cards.
               </p>
               <ul className="space-y-2 text-xs font-black uppercase tracking-wider text-black/80 pt-1">
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#FFCC00]" /> Flippable 3D card physics
+                  <CheckCircle2 className="w-4 h-4 text-[#D97706] shrink-0" /> Interactive 3D flashcard review
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#FFCC00]" /> Semantic AI topic filtering
+                  <CheckCircle2 className="w-4 h-4 text-[#D97706] shrink-0" /> One-click jump back to exact book page
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#FFCC00]" /> High-resolution exportable share cards
+                  <CheckCircle2 className="w-4 h-4 text-[#D97706] shrink-0" /> High-resolution PNG quote sharing
                 </li>
               </ul>
-            </div>
-
-            <div className="lg:col-span-6 bg-[#FAF7F0] border-2 sm:border-3 border-black p-5 sm:p-6 shadow-[4px_4px_0_black] sm:shadow-[6px_6px_0_black] font-serif space-y-3 text-center">
-              <div className="bg-white border-2 sm:border-3 border-black p-5 sm:p-6 shadow-[3px_3px_0_black] sm:shadow-[4px_4px_0_black] relative">
-                <span className="text-[10px] font-sans font-black uppercase text-black/50 block mb-2">3D FLASHCARD PREVIEW</span>
-                <p className="text-xs sm:text-sm italic font-medium">“We are what we repeatedly do. Excellence, then, is not an act, but a habit.”</p>
-                <div className="mt-4 pt-3 border-t border-black/10 flex justify-between items-center text-[11px] font-sans font-bold text-black/70">
-                  <span>Aristotle</span>
-                  <span>Nicomachean Ethics</span>
-                </div>
-              </div>
             </div>
           </div>
 
           {/* Feature 3 */}
           <div className="bg-white border-3 sm:border-4 border-black p-5 sm:p-8 lg:p-10 shadow-[6px_6px_0_black] sm:shadow-[10px_10px_0_black] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-6 order-2 lg:order-1 bg-[#FAF7F0] border-2 sm:border-3 border-black p-5 sm:p-6 shadow-[4px_4px_0_black] sm:shadow-[6px_6px_0_black] font-sans space-y-3">
-              <div className="flex items-center gap-2 border-b-2 border-black pb-2 text-xs font-black uppercase">
-                <Sparkles className="w-4 h-4 text-amber-600" />
-                <span>CHAT WITH ZIZHI</span>
-              </div>
-              <div className="bg-white border-2 border-black p-3 text-xs shadow-[2px_2px_0_black]">
-                <strong className="block text-[10px] text-black/60 uppercase">YOU:</strong>
-                How do Nietzsche and Marcus Aurelius view suffering differently?
-              </div>
-              <div className="bg-[#FFF9C4] border-2 border-black p-3 text-xs shadow-[2px_2px_0_black]">
-                <strong className="block text-[10px] text-black/60 uppercase">ZIZHI AI:</strong>
-                Based on your saved quotes, Aurelius sees suffering as an obstacle to be endured with stoic reason, whereas Nietzsche embraces suffering as a vital force for self-overcoming...
-              </div>
-            </div>
-
-            <div className="lg:col-span-6 order-1 lg:order-2 space-y-4 sm:space-y-5">
+            <div className="lg:col-span-5 space-y-4 sm:space-y-5">
               <div className="inline-flex items-center gap-2 bg-[#FFCC00] border-2 border-black px-3 py-1 text-xs font-black uppercase tracking-wider shadow-[2px_2px_0_black]">
                 <Search className="w-4 h-4 text-black" />
-                <span>03 / AI Librarian & Synthesizer</span>
+                <span>03. AI Librarian</span>
               </div>
               <h3 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight">
                 Conversational Library Intelligence
               </h3>
               <p className="font-serif text-sm sm:text-base text-black/80 leading-relaxed">
-                Chat directly with Zizhi—an AI librarian trained on your highlights. Discover hidden themes across different authors, generate audio summaries, and receive personalized book recommendations.
+                Ask Zizhi across all your saved highlights to connect ideas between different authors and receive curated reading recommendations.
               </p>
               <ul className="space-y-2 text-xs font-black uppercase tracking-wider text-black/80 pt-1">
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#8B4513]" /> Cross-book concept synthesis
+                  <CheckCircle2 className="w-4 h-4 text-[#8B4513] shrink-0" /> Cross-book concept synthesis
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#8B4513]" /> Personalized scholarly reading recommendations
+                  <CheckCircle2 className="w-4 h-4 text-[#8B4513] shrink-0" /> Saved chat session history
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#8B4513]" /> Server-side API key protection
+                  <CheckCircle2 className="w-4 h-4 text-[#8B4513] shrink-0" /> Personalized scholarly recommendations
                 </li>
               </ul>
+            </div>
+
+            <div className="lg:col-span-7">
+              <AiLibrarianUiSvg />
             </div>
           </div>
         </div>
       </section>
 
       {/* ABOUT SECTION */}
-      <section id="about" className="bg-[#1A1A1A] text-white py-16 sm:py-20 border-y-4 border-black">
+      <section id="about" className="bg-[#FFF9C4]/60 py-16 sm:py-20 border-y-3 sm:border-y-4 border-black">
         <div className="max-w-5xl mx-auto px-4 sm:px-8 space-y-10 sm:space-y-12">
           
           <div className="text-center space-y-3 sm:space-y-4 max-w-3xl mx-auto">
-            <div className="inline-block bg-[#FFCC00] text-black font-black text-xs uppercase tracking-[0.2em] px-3.5 py-1.5 border-2 border-white shadow-[2px_2px_0_white]">
+            <div className="inline-block bg-[#1A1A1A] text-[#FFCC00] font-black text-xs uppercase tracking-[0.2em] px-3.5 py-1.5 border-2 border-black shadow-[2px_2px_0_black]">
               OUR MANIFESTO
             </div>
-            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black uppercase tracking-tight text-white italic">
+            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black uppercase tracking-tight text-black italic">
               AGAINST THE READING FLEX
             </h2>
           </div>
 
-          <div className="bg-[#262626] border-3 sm:border-4 border-white p-6 sm:p-10 shadow-[8px_8px_0_#FFCC00] sm:shadow-[12px_12px_0_#FFCC00] font-serif space-y-5 text-sm sm:text-lg text-white/90 leading-relaxed">
+          <div className="bg-white border-3 sm:border-4 border-black p-6 sm:p-10 shadow-[8px_8px_0_black] sm:shadow-[10px_10px_0_black] font-serif space-y-5 text-sm sm:text-lg text-black/90 leading-relaxed">
             <p>
-              In modern digital culture, reading is often treated as a vanity metric—how many books you finished this year on Goodreads or StoryGraph, or how many spines sit on your shelf.
+              Modern reading culture often treats books like a vanity score—how many titles you rushed through this year or how tall your shelf looks.
             </p>
-            <p className="text-[#FFCC00] font-bold italic">
-              But skimming 50 books without retaining a single concept is an illusion of learning.
+            <p className="font-bold italic text-[#8B4513]">
+              Skimming 50 books without retaining a single concept is an illusion of learning.
             </p>
             <p>
-              Zizhi was built for active thinkers, scholars, researchers, and lifelong learners who care about <strong className="text-white underline">retention, side notes, and synthesis</strong>. Your personal reading collection should function as a living second brain, not just a list of checked boxes.
+              Zizhi is built for active thinkers, researchers, and lifelong learners who care about <strong className="text-black underline">retention, side notes, and synthesis</strong>.
             </p>
           </div>
 
           {/* Three Pillars */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
-            <div className="bg-[#262626] border-2 border-white p-5 sm:p-6 shadow-[4px_4px_0_white]">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#FFCC00] text-black border border-white flex items-center justify-center font-black mb-3">
+            <div className="bg-white border-2 sm:border-3 border-black p-5 sm:p-6 shadow-[4px_4px_0_black]">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#FFCC00] text-black border-2 border-black flex items-center justify-center font-black mb-3">
                 <Lock className="w-5 h-5" />
               </div>
-              <h4 className="font-black uppercase text-xs sm:text-sm mb-2 text-white">Local-First Engine</h4>
-              <p className="font-serif text-xs text-white/70 leading-relaxed">
+              <h4 className="font-black uppercase text-xs sm:text-sm mb-2 text-black">Local-First Engine</h4>
+              <p className="font-serif text-xs text-black/75 leading-relaxed">
                 Your books and notes live inside your browser's IndexedDB storage. You own your knowledge.
               </p>
             </div>
 
-            <div className="bg-[#262626] border-2 border-white p-5 sm:p-6 shadow-[4px_4px_0_white]">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#00E5FF] text-black border border-white flex items-center justify-center font-black mb-3">
+            <div className="bg-white border-2 sm:border-3 border-black p-5 sm:p-6 shadow-[4px_4px_0_black]">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#00E5FF] text-black border-2 border-black flex items-center justify-center font-black mb-3">
                 <Brain className="w-5 h-5" />
               </div>
-              <h4 className="font-black uppercase text-xs sm:text-sm mb-2 text-white">Active Recall</h4>
-              <p className="font-serif text-xs text-white/70 leading-relaxed">
-                Turn passive highlights into interactive 3D flashcard decks and structured notebook cards.
+              <h4 className="font-black uppercase text-xs sm:text-sm mb-2 text-black">Active Recall</h4>
+              <p className="font-serif text-xs text-black/75 leading-relaxed">
+                Turn passive highlights into interactive 3D flashcard decks and structured notebook pages.
               </p>
             </div>
 
-            <div className="bg-[#262626] border-2 border-white p-5 sm:p-6 shadow-[4px_4px_0_white]">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#FFCC00] text-black border border-white flex items-center justify-center font-black mb-3">
+            <div className="bg-white border-2 sm:border-3 border-black p-5 sm:p-6 shadow-[4px_4px_0_black]">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#FFCC00] text-black border-2 border-black flex items-center justify-center font-black mb-3">
                 <Zap className="w-5 h-5" />
               </div>
-              <h4 className="font-black uppercase text-xs sm:text-sm mb-2 text-white">Zero Exposure AI</h4>
-              <p className="font-serif text-xs text-white/70 leading-relaxed">
-                Server-side proxied Gemini models analyze your library without exposing API keys or tracking data.
+              <h4 className="font-black uppercase text-xs sm:text-sm mb-2 text-black">Zero Exposure AI</h4>
+              <p className="font-serif text-xs text-black/75 leading-relaxed">
+                Server-side proxied AI analyzes your library without exposing API keys or tracking data.
               </p>
             </div>
           </div>
@@ -476,13 +407,13 @@ const LandingView: React.FC<LandingViewProps> = ({ onEnter, onLogin }) => {
               className={`p-6 sm:p-8 border-3 sm:border-4 border-black shadow-[6px_6px_0_black] sm:shadow-[8px_8px_0_black] flex flex-col justify-between ${t.bg}`}
             >
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex text-amber-600 gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex gap-1">
                     {[...Array(5)].map((_, i) => (
                       <Star key={i} className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current text-black" />
                     ))}
                   </div>
-                  <span className="text-[10px] font-black uppercase tracking-widest bg-white border border-black px-2 py-0.5">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-black/70">
                     {t.tag}
                   </span>
                 </div>

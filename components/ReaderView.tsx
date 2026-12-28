@@ -86,9 +86,379 @@ interface ReaderViewProps {
     onThemeChange?: (newTheme: Theme) => void;
 }
 
-const ChapterContent = memo(({ html, id, className }: { html: string, id: string, className: string }) => (
-    <div dangerouslySetInnerHTML={{ __html: html }} className={className} />
-));
+const BULLET_CHAR_REGEX = /[\u2022\u2023\u2043\u25AA\u25AB\u25CF\u25E6\u25A0\u2219]/;
+const BULLET_SPLIT_REGEX = /\s*[\u2022\u2023\u2043\u25AA\u25AB\u25CF\u25E6\u25A0\u2219]+\s*/;
+const BULLET_ONLY_REGEX = /^[\s\u00A0\u2022\u2023\u2043\u25AA\u25AB\u25CF\u25E6\u25A0\u2219]+$/;
+
+const stripConflictingTableStyles = (el: HTMLElement) => {
+    ['width', 'height', 'border', 'cellpadding', 'cellspacing', 'bgcolor', 'align', 'valign', 'style'].forEach((attr) => {
+        if (attr === 'style') {
+            const style = el.style;
+            [
+                'width', 'min-width', 'max-width',
+                'height', 'min-height',
+                'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-color', 'border-width', 'border-style',
+                'background', 'background-color',
+                'color',
+                'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+                'margin', 'margin-left', 'margin-right',
+                'text-align', 'text-indent', 'vertical-align',
+                'table-layout', 'white-space'
+            ].forEach((prop) => style.removeProperty(prop));
+            if (!el.getAttribute('style')?.trim()) {
+                el.removeAttribute('style');
+            }
+        } else {
+            el.removeAttribute(attr);
+        }
+    });
+};
+
+const isHeaderCandidateRow = (row: HTMLTableRowElement, totalRows: number): boolean => {
+    if (row.parentElement?.tagName === 'THEAD') return true;
+    const cells = Array.from(row.cells);
+    if (cells.length === 0) return false;
+    if (cells.every((cell) => cell.tagName === 'TH')) return true;
+    if (totalRows < 2) return false;
+
+    const nonEmptyCells = cells.filter((c) => (c.textContent || '').trim().length > 0);
+    if (nonEmptyCells.length === 0) return false;
+
+    const allShort = nonEmptyCells.every((c) => (c.textContent || '').trim().length <= 65);
+    if (!allShort) return false;
+
+    const allEmphasized = nonEmptyCells.every((c) => {
+        const text = (c.textContent || '').trim();
+        const isAllCaps = /[A-Z]{2,}/.test(text) && text === text.toUpperCase();
+        if (isAllCaps) return true;
+        const strong = c.querySelector('strong, b');
+        if (strong && (strong.textContent || '').trim().length >= text.length * 0.8) return true;
+        const fw = c.style.fontWeight;
+        if (fw === 'bold' || parseInt(fw, 10) >= 600) return true;
+        return false;
+    });
+
+    return allEmphasized;
+};
+
+const hasPriorBrContent = (node: Node, stopAt: Element): HTMLBRElement | null => {
+    let curr: Node | null = node;
+    let foundBr: HTMLBRElement | null = null;
+    while (curr && curr !== stopAt) {
+        let prev = curr.previousSibling;
+        while (prev) {
+            if (prev.nodeType === Node.ELEMENT_NODE) {
+                const el = prev as Element;
+                if (el.tagName === 'BR') {
+                    if (!foundBr) {
+                        foundBr = el as HTMLBRElement;
+                    }
+                    prev = prev.previousSibling;
+                    continue;
+                }
+                if (el.tagName === 'P' || el.tagName === 'DIV' || el.tagName === 'LI' || el.classList.contains('epub-table-item-sep')) {
+                    return foundBr;
+                }
+                if ((el.textContent || '').trim().length > 0) {
+                    return foundBr;
+                }
+            } else if (prev.nodeType === Node.TEXT_NODE) {
+                if ((prev.textContent || '').trim().length > 0) {
+                    return foundBr;
+                }
+            }
+            prev = prev.previousSibling;
+        }
+        const parent = curr.parentElement;
+        if (!parent || parent === stopAt) break;
+        const pTag = parent.tagName;
+        if (pTag === 'P' || pTag === 'DIV' || pTag === 'LI') break;
+        curr = parent;
+    }
+    return null;
+};
+
+const hasLeadingContentBeforeNode = (node: Node, stopAt: Element): boolean => {
+    let curr: Node | null = node;
+    while (curr && curr !== stopAt) {
+        let prev = curr.previousSibling;
+        while (prev) {
+            if (prev.nodeType === Node.ELEMENT_NODE) {
+                const tag = (prev as Element).tagName;
+                if (tag === 'BR' || tag === 'P' || tag === 'DIV' || tag === 'LI') {
+                    return false;
+                }
+                if ((prev as Element).classList.contains('epub-table-item-sep')) {
+                    return false;
+                }
+                if ((prev.textContent || '').trim().length > 0) return true;
+            } else if (prev.nodeType === Node.TEXT_NODE) {
+                if ((prev.textContent || '').trim().length > 0) return true;
+            }
+            prev = prev.previousSibling;
+        }
+        const parent = curr.parentElement;
+        if (!parent || parent === stopAt) break;
+        const pTag = parent.tagName;
+        if (pTag === 'P' || pTag === 'DIV' || pTag === 'LI') return false;
+        curr = parent;
+    }
+    return false;
+};
+
+const cleanTableCellBullets = (cell: HTMLTableCellElement, doc: Document) => {
+    // 1. Remove standalone bullet-only inline elements (e.g., <span>•</span>)
+    Array.from(cell.querySelectorAll('span, b, strong, em, i, font, sup, sub')).forEach((el) => {
+        if (el.children.length === 0 && BULLET_ONLY_REGEX.test(el.textContent || '') && BULLET_CHAR_REGEX.test(el.textContent || '')) {
+            el.remove();
+        }
+    });
+
+    // 2. Tag list items as un-bulleted table items and strip any literal bullet chars inside
+    Array.from(cell.querySelectorAll('li')).forEach((li) => {
+        li.classList.add('epub-table-item');
+    });
+
+    // 3. Process text nodes containing literal bullet characters
+    const walker = doc.createTreeWalker(cell, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => {
+            const parent = node.parentElement;
+            if (!parent) return NodeFilter.FILTER_REJECT;
+            if (parent.closest('code, pre')) return NodeFilter.FILTER_REJECT;
+            if (!node.textContent || !BULLET_CHAR_REGEX.test(node.textContent)) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+        }
+    });
+
+    const textNodes: Text[] = [];
+    let current = walker.nextNode();
+    while (current) {
+        textNodes.push(current as Text);
+        current = walker.nextNode();
+    }
+
+    textNodes.forEach((textNode) => {
+        const raw = textNode.textContent || '';
+        const parts = raw.split(BULLET_SPLIT_REGEX);
+        const parentBlock = textNode.parentElement?.closest('p, div, li') as HTMLElement | null;
+        const scope = parentBlock && cell.contains(parentBlock) ? parentBlock : cell;
+
+        if (parts.length <= 1) return;
+
+        const frag = doc.createDocumentFragment();
+        const leadingContentExists = hasLeadingContentBeforeNode(textNode, scope);
+        const priorBr = !leadingContentExists && parts[0].trim().length === 0
+            ? hasPriorBrContent(textNode, scope)
+            : null;
+        if (priorBr) {
+            priorBr.remove();
+        }
+
+        parts.forEach((part, index) => {
+            const trimmed = part.replace(/^[\s\u00A0]+|[\s\u00A0]+$/g, '');
+            if (index === 0) {
+                if (trimmed.length > 0) {
+                    frag.appendChild(doc.createTextNode(trimmed));
+                }
+                return;
+            }
+
+            const shouldInsertSep = (index === 1 && (parts[0].trim().length > 0 || leadingContentExists || Boolean(priorBr))) || index > 1;
+            if (shouldInsertSep && trimmed.length > 0) {
+                const sep = doc.createElement('span');
+                sep.className = 'epub-table-item-sep';
+                sep.setAttribute('aria-hidden', 'true');
+                sep.textContent = ' ';
+                frag.appendChild(sep);
+            } else if (scope !== cell && index === 1 && !leadingContentExists && !priorBr && parts[0].trim().length === 0) {
+                scope.classList.add('epub-table-item');
+            }
+
+            if (trimmed.length > 0) {
+                frag.appendChild(doc.createTextNode(trimmed));
+            }
+        });
+
+        textNode.parentNode?.replaceChild(frag, textNode);
+    });
+
+    // 4. Convert <br> directly followed by a separator (or right before) so we don't get double vertical gaps
+    Array.from(cell.querySelectorAll('.epub-table-item-sep')).forEach((sep) => {
+        let prev = sep.previousSibling;
+        while (prev && prev.nodeType === Node.TEXT_NODE && !(prev.textContent || '').trim()) {
+            prev = prev.previousSibling;
+        }
+        if (prev && prev.nodeType === Node.ELEMENT_NODE && (prev as Element).tagName === 'BR') {
+            prev.parentNode?.removeChild(prev);
+        }
+    });
+
+    // 5. If cell has direct <br>-delimited lines without block wrappers, upgrade them to clean separated items
+    const pBlocks = Array.from(cell.querySelectorAll('p'));
+    pBlocks.forEach((p) => {
+        const txt = (p.textContent || '').replace(/\u00A0/g, ' ').trim();
+        if (!txt && !p.querySelector('img, svg')) {
+            p.remove();
+        } else if (pBlocks.length > 1) {
+            p.classList.add('epub-table-item');
+        }
+    });
+
+    // Remove stray empty leading/trailing <br> tags
+    while (cell.firstChild && (
+        (cell.firstChild.nodeType === Node.ELEMENT_NODE && (cell.firstChild as Element).tagName === 'BR') ||
+        (cell.firstChild.nodeType === Node.TEXT_NODE && !(cell.firstChild.textContent || '').trim())
+    )) {
+        cell.removeChild(cell.firstChild);
+    }
+    while (cell.lastChild && (
+        (cell.lastChild.nodeType === Node.ELEMENT_NODE && (cell.lastChild as Element).tagName === 'BR') ||
+        (cell.lastChild.nodeType === Node.TEXT_NODE && !(cell.lastChild.textContent || '').trim())
+    )) {
+        cell.removeChild(cell.lastChild);
+    }
+};
+
+const enhanceChapterTables = (html: string): string => {
+    if (!html || !/<table[\s>]/i.test(html)) return html;
+    if (typeof DOMParser === 'undefined') return html;
+
+    try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        const tables = Array.from(doc.querySelectorAll('table'));
+
+        tables.forEach((table) => {
+            if (table.closest('.epub-table-wrapper')) return;
+            const rows = Array.from(table.rows);
+            if (rows.length === 0 || !(table.textContent || '').trim()) return;
+
+            let maxCols = 0;
+            rows.forEach((row) => {
+                let colCount = 0;
+                Array.from(row.cells).forEach((cell) => {
+                    const span = parseInt(cell.getAttribute('colspan') || '1', 10);
+                    colCount += Number.isFinite(span) && span > 0 ? span : 1;
+                });
+                if (colCount > maxCols) maxCols = colCount;
+            });
+
+            stripConflictingTableStyles(table);
+            table.classList.add('epub-table');
+            table.setAttribute('data-cols', String(maxCols));
+
+            // Remove rigid <colgroup>/<col> widths from EPUB HTML
+            Array.from(table.querySelectorAll('colgroup, col')).forEach((el) => {
+                stripConflictingTableStyles(el as HTMLElement);
+            });
+
+            // Compute sensible minimum width so columns never squish on mobile
+            if (maxCols >= 2) {
+                const perColWidth = maxCols === 2 ? 220 : maxCols === 3 ? 230 : 200;
+                const minWidthPx = Math.max(460, maxCols * perColWidth);
+                table.style.minWidth = `max(100%, ${minWidthPx}px)`;
+            } else {
+                table.style.minWidth = '100%';
+            }
+
+            // Detect header row (explicit thead/th OR bold/uppercase first row)
+            const hasThead = Boolean(table.querySelector('thead'));
+            const firstRow = rows[0];
+            if (!hasThead && firstRow && isHeaderCandidateRow(firstRow, rows.length)) {
+                firstRow.classList.add('epub-table-head-row');
+                Array.from(firstRow.cells).forEach((cell) => cell.classList.add('epub-table-head-cell'));
+            }
+
+            rows.forEach((row) => {
+                stripConflictingTableStyles(row);
+                Array.from(row.cells).forEach((cell) => {
+                    stripConflictingTableStyles(cell);
+                    cleanTableCellBullets(cell, doc);
+                });
+            });
+
+            // Hoist <caption> out of the horizontal scroll container so it stays readable
+            const caption = table.querySelector(':scope > caption');
+            const block = doc.createElement('div');
+            block.className = 'epub-table-block';
+            if (maxCols >= 2) {
+                block.setAttribute('data-has-columns', 'true');
+            }
+
+            if (caption && (caption.textContent || '').trim()) {
+                const captionEl = doc.createElement('div');
+                captionEl.className = 'epub-table-caption';
+                captionEl.innerHTML = caption.innerHTML;
+                block.appendChild(captionEl);
+                caption.remove();
+            }
+
+            if (maxCols >= 2) {
+                const hint = doc.createElement('div');
+                hint.className = 'epub-table-scroll-hint';
+                hint.setAttribute('aria-hidden', 'true');
+                hint.textContent = 'Scroll horizontally to view all columns \u2192';
+                block.appendChild(hint);
+            }
+
+            const wrapper = doc.createElement('div');
+            wrapper.className = 'epub-table-wrapper';
+
+            table.parentNode?.insertBefore(block, table);
+            wrapper.appendChild(table);
+            block.appendChild(wrapper);
+        });
+
+        return doc.body.innerHTML;
+    } catch {
+        return html;
+    }
+};
+
+const ChapterContent = memo(({ html, id, className }: { html: string, id: string, className: string }) => {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const processedHtml = useMemo(() => enhanceChapterTables(html), [html]);
+
+    useEffect(() => {
+        const root = containerRef.current;
+        if (!root) return;
+        const blocks = Array.from(root.querySelectorAll('.epub-table-block')) as HTMLElement[];
+        if (blocks.length === 0) return;
+
+        const updateOverflowState = () => {
+            blocks.forEach((block) => {
+                const wrapper = block.querySelector('.epub-table-wrapper') as HTMLElement | null;
+                if (!wrapper) return;
+                const isOverflowing = wrapper.scrollWidth > wrapper.clientWidth + 4;
+                if (isOverflowing) {
+                    block.setAttribute('data-overflowing', 'true');
+                } else {
+                    block.removeAttribute('data-overflowing');
+                }
+            });
+        };
+
+        updateOverflowState();
+
+        let observer: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== 'undefined') {
+            observer = new ResizeObserver(updateOverflowState);
+            observer.observe(root);
+            blocks.forEach((block) => {
+                const wrapper = block.querySelector('.epub-table-wrapper');
+                if (wrapper) observer?.observe(wrapper);
+            });
+        }
+        window.addEventListener('resize', updateOverflowState);
+
+        return () => {
+            observer?.disconnect();
+            window.removeEventListener('resize', updateOverflowState);
+        };
+    }, [processedHtml]);
+
+    return <div ref={containerRef} data-chapter-id={id} dangerouslySetInnerHTML={{ __html: processedHtml }} className={className} />;
+});
 
 const FONTS_INLINE = [
     { name: 'Print Serif', sans: 'Inter', serif: 'Gentium Book Plus' },
@@ -411,7 +781,7 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
 
                 // 1. First search inside target chapter if chapterElement exists
                 if (chapterElement) {
-                    const elements = chapterElement.querySelectorAll('p, div, span, h1, h2, h3, h4, h5, h6, mark');
+                    const elements = chapterElement.querySelectorAll('p, div, span, h1, h2, h3, h4, h5, h6, mark, th, td, li');
                     for (const el of Array.from(elements)) {
                         if (el.textContent?.toLowerCase().includes(lowerSearch)) {
                             targetElement = el as HTMLElement;
@@ -425,7 +795,7 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
                 if (!foundInTarget) {
                     const allSections = scrollViewportRef.current.querySelectorAll('section[data-index], .pdf-page-container');
                     for (const section of Array.from(allSections)) {
-                        const els = section.querySelectorAll('p, div, span, h1, h2, h3, h4, h5, h6, mark');
+                        const els = section.querySelectorAll('p, div, span, h1, h2, h3, h4, h5, h6, mark, th, td, li');
                         for (const el of Array.from(els)) {
                             if (el.textContent?.toLowerCase().includes(lowerSearch)) {
                                 targetElement = el as HTMLElement;
@@ -444,7 +814,7 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
                     const snippet = lowerSearch.substring(0, 20);
                     const allSections = scrollViewportRef.current.querySelectorAll('section[data-index], .pdf-page-container');
                     for (const section of Array.from(allSections)) {
-                        const els = section.querySelectorAll('p, div, span, h1, h2, h3, h4, h5, h6, mark');
+                        const els = section.querySelectorAll('p, div, span, h1, h2, h3, h4, h5, h6, mark, th, td, li');
                         for (const el of Array.from(els)) {
                             if (el.textContent?.toLowerCase().includes(snippet)) {
                                 targetElement = el as HTMLElement;
@@ -931,8 +1301,8 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
                     </Group>
                 </header>
 
-                <ScrollArea className={`flex-1 ${theme.texture === 'paper' ? 'printed-texture' : ''}`} viewportRef={scrollViewportRef} onScrollPositionChange={handleScroll}>
-                    <Box onClick={handleContainerClick} className={`relative ${book.isPdf ? 'w-full' : 'max-w-3xl'} mx-auto min-h-screen pt-8 md:pt-16 pb-64 px-4 md:px-8 font-serif text-[var(--text-color)] overflow-x-auto`}>
+                <ScrollArea className={`flex-1 ${!book.isPdf ? 'reader-epub-scroll' : ''} ${theme.texture === 'paper' ? 'printed-texture' : ''}`} viewportRef={scrollViewportRef} onScrollPositionChange={handleScroll}>
+                    <Box onClick={handleContainerClick} className={`relative w-full ${book.isPdf ? 'overflow-x-auto' : 'max-w-3xl overflow-x-hidden'} mx-auto min-h-screen pt-8 md:pt-16 pb-64 px-4 md:px-8 font-serif text-[var(--text-color)]`}>
                         {isPdfLoading ? (
                             <Center className="h-64 flex-col gap-4">
                                 <Loader color="cyan" size="xl" />
@@ -1340,7 +1710,23 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
             />
 
             <style>{`
+                .reader-epub-scroll .mantine-ScrollArea-viewport > div {
+                    display: block !important;
+                    width: 100% !important;
+                    max-width: 100% !important;
+                    min-width: 0 !important;
+                }
                 .epub-content { 
+                    --table-bg: var(--bg-color);
+                    --table-head-bg: rgba(0, 0, 0, 0.07);
+                    --table-head-text: var(--text-color);
+                    --table-stripe: rgba(0, 0, 0, 0.028);
+                    --table-border: #1a1a1a;
+                    --table-grid: rgba(0, 0, 0, 0.16);
+                    --table-item-divider: rgba(0, 0, 0, 0.1);
+                    --table-shadow: rgba(0, 0, 0, 0.85);
+                    --table-scroll-thumb: rgba(0, 0, 0, 0.32);
+                    --table-scroll-track: rgba(0, 0, 0, 0.06);
                     word-break: break-word; 
                     overflow-wrap: break-word;
                     max-width: 100% !important;
@@ -1349,6 +1735,42 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
                     text-align: var(--text-align);
                     color: var(--text-color);
                     font-family: var(--font-serif);
+                }
+                .reader-atmosphere-warm .epub-content {
+                    --table-bg: #fffbf0;
+                    --table-head-bg: #efe3c4;
+                    --table-head-text: #1a110a;
+                    --table-stripe: rgba(160, 82, 45, 0.045);
+                    --table-border: #3a2a1a;
+                    --table-grid: rgba(90, 67, 52, 0.28);
+                    --table-item-divider: rgba(90, 67, 52, 0.16);
+                    --table-shadow: #3a2a1a;
+                    --table-scroll-thumb: rgba(90, 67, 52, 0.45);
+                    --table-scroll-track: rgba(193, 180, 150, 0.25);
+                }
+                .reader-atmosphere-quiet .epub-content {
+                    --table-bg: #ffffff;
+                    --table-head-bg: #efefef;
+                    --table-head-text: #000000;
+                    --table-stripe: rgba(0, 0, 0, 0.025);
+                    --table-border: #000000;
+                    --table-grid: rgba(0, 0, 0, 0.18);
+                    --table-item-divider: rgba(0, 0, 0, 0.1);
+                    --table-shadow: #000000;
+                    --table-scroll-thumb: rgba(0, 0, 0, 0.35);
+                    --table-scroll-track: rgba(0, 0, 0, 0.06);
+                }
+                .reader-atmosphere-nocturne .epub-content {
+                    --table-bg: #111214;
+                    --table-head-bg: #20242a;
+                    --table-head-text: #f8fafc;
+                    --table-stripe: rgba(255, 255, 255, 0.03);
+                    --table-border: #525866;
+                    --table-grid: rgba(255, 255, 255, 0.14);
+                    --table-item-divider: rgba(255, 255, 255, 0.09);
+                    --table-shadow: #000000;
+                    --table-scroll-thumb: rgba(255, 255, 255, 0.32);
+                    --table-scroll-track: rgba(255, 255, 255, 0.08);
                 }
                 .epub-content p { 
                     margin-bottom: var(--para-spacing); 
@@ -1392,6 +1814,191 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
                     margin: 3rem auto !important; 
                     display: block !important;
                     border: 1px solid var(--border-color);
+                }
+
+                /* Enhanced EPUB Table Styling */
+                .epub-content .epub-table-block {
+                    width: 100%;
+                    max-width: 100%;
+                    min-width: 0;
+                    margin: 2rem 0;
+                    text-align: left;
+                }
+                .epub-content .epub-table-caption {
+                    font-family: var(--font-sans), sans-serif;
+                    font-weight: 700;
+                    font-size: 0.8em;
+                    line-height: 1.35;
+                    color: var(--text-color);
+                    margin-bottom: 0.45rem;
+                    text-align: left;
+                }
+                .epub-content .epub-table-scroll-hint {
+                    display: none;
+                    font-family: var(--font-sans), sans-serif;
+                    font-size: 0.7rem;
+                    font-weight: 700;
+                    letter-spacing: 0.03em;
+                    color: var(--sec-text);
+                    opacity: 0.85;
+                    margin-bottom: 0.4rem;
+                    user-select: none;
+                    pointer-events: none;
+                    text-align: right;
+                }
+                .epub-content .epub-table-block[data-overflowing="true"] .epub-table-scroll-hint {
+                    display: block;
+                }
+                .epub-content .epub-table-wrapper {
+                    width: 100%;
+                    max-width: 100%;
+                    min-width: 0;
+                    overflow-x: auto;
+                    overflow-y: hidden;
+                    -webkit-overflow-scrolling: touch;
+                    overscroll-behavior-x: contain;
+                    touch-action: pan-x pan-y;
+                    border: 2px solid var(--table-border);
+                    background: var(--table-bg);
+                    box-shadow: 4px 4px 0 var(--table-shadow);
+                    scrollbar-width: thin;
+                    scrollbar-color: var(--table-scroll-thumb) var(--table-scroll-track);
+                }
+                .epub-content .epub-table-wrapper::-webkit-scrollbar {
+                    height: 6px;
+                }
+                .epub-content .epub-table-wrapper::-webkit-scrollbar-track {
+                    background: var(--table-scroll-track);
+                }
+                .epub-content .epub-table-wrapper::-webkit-scrollbar-thumb {
+                    background: var(--table-scroll-thumb);
+                }
+                .epub-content table.epub-table {
+                    width: 100% !important;
+                    border-collapse: collapse !important;
+                    border-spacing: 0 !important;
+                    margin: 0 !important;
+                    background: var(--table-bg) !important;
+                    table-layout: auto;
+                    font-variant-numeric: tabular-nums;
+                }
+                .epub-content table.epub-table:not([data-cols="1"]) th,
+                .epub-content table.epub-table:not([data-cols="1"]) td {
+                    min-width: 180px;
+                }
+                .epub-content table.epub-table thead th,
+                .epub-content table.epub-table thead td,
+                .epub-content table.epub-table tr.epub-table-head-row > th,
+                .epub-content table.epub-table tr.epub-table-head-row > td,
+                .epub-content table.epub-table .epub-table-head-cell {
+                    font-family: var(--font-sans), sans-serif !important;
+                    font-weight: 800 !important;
+                    font-size: 0.72em !important;
+                    line-height: 1.35 !important;
+                    letter-spacing: 0.04em !important;
+                    text-align: left !important;
+                    text-indent: 0 !important;
+                    vertical-align: bottom !important;
+                    padding: 0.85rem 1rem !important;
+                    background: var(--table-head-bg) !important;
+                    color: var(--table-head-text) !important;
+                    border-bottom: 2px solid var(--table-border) !important;
+                    border-right: 1px solid var(--table-grid) !important;
+                    word-break: normal !important;
+                    overflow-wrap: break-word !important;
+                }
+                .epub-content table.epub-table thead th:last-child,
+                .epub-content table.epub-table thead td:last-child,
+                .epub-content table.epub-table tr.epub-table-head-row > th:last-child,
+                .epub-content table.epub-table tr.epub-table-head-row > td:last-child,
+                .epub-content table.epub-table .epub-table-head-cell:last-child {
+                    border-right: none !important;
+                }
+                .epub-content table.epub-table td,
+                .epub-content table.epub-table tbody th {
+                    font-family: var(--font-serif), serif !important;
+                    font-size: 0.84em !important;
+                    line-height: 1.55 !important;
+                    text-align: left !important;
+                    text-indent: 0 !important;
+                    vertical-align: top !important;
+                    padding: 0.9rem 1rem !important;
+                    color: var(--text-color) !important;
+                    border-bottom: 1px solid var(--table-grid) !important;
+                    border-right: 1px solid var(--table-grid) !important;
+                    word-break: normal !important;
+                    overflow-wrap: break-word !important;
+                }
+                .epub-content table.epub-table tbody th {
+                    font-family: var(--font-sans), sans-serif !important;
+                    font-weight: 700 !important;
+                }
+                .epub-content table.epub-table td:last-child,
+                .epub-content table.epub-table tbody th:last-child {
+                    border-right: none !important;
+                }
+                .epub-content table.epub-table tbody tr:last-child > td,
+                .epub-content table.epub-table tbody tr:last-child > th {
+                    border-bottom: none !important;
+                }
+                .epub-content table.epub-table tbody tr:nth-child(even):not(.epub-table-head-row) > td,
+                .epub-content table.epub-table tbody tr:nth-child(even):not(.epub-table-head-row) > th {
+                    background: var(--table-stripe) !important;
+                }
+                .epub-content table.epub-table td p,
+                .epub-content table.epub-table th p {
+                    text-align: left !important;
+                    text-indent: 0 !important;
+                    margin: 0 0 0.6rem 0 !important;
+                    line-height: 1.55 !important;
+                }
+                .epub-content table.epub-table td p:last-child,
+                .epub-content table.epub-table th p:last-child {
+                    margin-bottom: 0 !important;
+                }
+                .epub-content table.epub-table ul,
+                .epub-content table.epub-table ol {
+                    list-style: none !important;
+                    list-style-type: none !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                }
+                .epub-content table.epub-table li,
+                .epub-content table.epub-table .epub-table-item {
+                    list-style: none !important;
+                    list-style-type: none !important;
+                    margin: 0 0 0.65rem 0 !important;
+                    padding: 0 0 0.65rem 0 !important;
+                    border-bottom: 1px solid var(--table-item-divider) !important;
+                    text-align: left !important;
+                    text-indent: 0 !important;
+                }
+                .epub-content table.epub-table li::marker,
+                .epub-content table.epub-table .epub-table-item::marker {
+                    content: none !important;
+                    display: none !important;
+                }
+                .epub-content table.epub-table li:last-child,
+                .epub-content table.epub-table .epub-table-item:last-child {
+                    margin-bottom: 0 !important;
+                    padding-bottom: 0 !important;
+                    border-bottom: none !important;
+                }
+                .epub-content table.epub-table .epub-table-item-sep {
+                    display: block !important;
+                    font-size: 0 !important;
+                    line-height: 0 !important;
+                    height: 0.65rem !important;
+                    margin-bottom: 0.65rem !important;
+                    border-bottom: 1px solid var(--table-item-divider) !important;
+                }
+                .epub-content table.epub-table thead .epub-table-item,
+                .epub-content table.epub-table .epub-table-head-row .epub-table-item,
+                .epub-content table.epub-table thead .epub-table-item-sep,
+                .epub-content table.epub-table .epub-table-head-row .epub-table-item-sep {
+                    border-bottom: none !important;
+                    padding-bottom: 0 !important;
+                    margin-bottom: 0.25rem !important;
                 }
                 .pdf-page-container {
                     margin-bottom: 2rem;
