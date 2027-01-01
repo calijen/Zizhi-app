@@ -169,3 +169,77 @@ export interface NotebookData {
   author?: string;
   bookKey?: string;
 }
+
+export type QuizFrequency = 'always' | 'daily' | 'weekly' | 'monthly';
+export type QuizQuestionCount = 1 | 3 | 5;
+export type EngagementLevel = 'exploration' | 'deeper_thinking' | 'intellectual_challenge';
+export type EngagementPreference = 'auto' | EngagementLevel;
+
+export type InquiryStrategy =
+  | 'interpretation'
+  | 'critical_thinking'
+  | 'application'
+  | 'connection'
+  | 'reflection'
+  | 'prediction'
+  | 'problem_solving'
+  | 'comprehension';
+
+export type CompanionNextMove =
+  | 'follow_up'
+  | 'counterargument'
+  | 'clarify'
+  | 'connect'
+  | 'apply'
+  | 'implication';
+
+export interface QuizSettings {
+  enabled: boolean;
+  questionCount: QuizQuestionCount;
+  frequency: QuizFrequency;
+  engagementPreference: EngagementPreference;
+}
+
+export interface QuizQuestion {
+  id: string;
+  kind: 'check' | 'debate';
+  strategy: InquiryStrategy;
+  materialType: string;
+  purpose: string;
+  prompt: string;
+  focusArea: string;
+  sourceLabel?: string;
+  sourceSnippet?: string;
+  relatedBookTitle?: string;
+  relatedBookSnippet?: string;
+  whyAsked?: string;
+}
+
+export interface QuizEvaluation {
+  verdict: 'correct' | 'partial' | 'incorrect' | 'perspective';
+  headline: string;
+  feedback: string;
+  nextMove?: CompanionNextMove;
+  counterPerspective?: string;
+  followUpQuestion?: string;
+  suggestedPoint?: string;
+  connectionNote?: string;
+  suggestedEngagementLevel?: EngagementLevel;
+}
+
+export interface QuizDebateTurn {
+  role: 'user' | 'model';
+  content: string;
+  evaluation?: QuizEvaluation;
+}
+
+export interface InquiryMemoryEntry {
+  questionPrompt: string;
+  strategy: InquiryStrategy;
+  focusArea: string;
+  materialType?: string;
+  userTakeaway?: string;
+  timestamp: number;
+}
+
+

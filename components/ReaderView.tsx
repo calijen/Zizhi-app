@@ -1860,7 +1860,6 @@ const ReaderView: React.FC<ReaderViewProps> = ({ book, theme, quotes, notes, ini
                     touch-action: pan-x pan-y;
                     border: 2px solid var(--table-border);
                     background: var(--table-bg);
-                    box-shadow: 4px 4px 0 var(--table-shadow);
                     scrollbar-width: thin;
                     scrollbar-color: var(--table-scroll-thumb) var(--table-scroll-track);
                 }

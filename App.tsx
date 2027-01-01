@@ -14,15 +14,17 @@ import QuoteChat from './components/QuoteChat';
 import Toast from './components/Toast';
 import ReloadPrompt from './components/ReloadPrompt';
 import SearchSidebar from './components/SearchSidebar';
+import ReadingQuizModal from './components/ReadingQuizModal';
 import { Logo, LogoIcon, IconSettings, IconUser, IconLibrary, IconQuote, IconUpload, IconLayoutGrid, IconLayoutList, IconSpinner, IconMenu, IconNote } from './components/icons';
 import * as db from './db';
 import { auth, signInWithGoogle, logout as firebaseLogout, db as firestore, storage, handleFirestoreError, isQuotaExceeded, OperationType } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, setDoc, getDoc, collection, getDocs, query, where, writeBatch, deleteDoc, onSnapshot } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, getBlob } from 'firebase/storage';
-import type { Book, BookMetadata, BookContent, Quote, Note, NotebookData, Theme, ThemeFont, GenerationStatus } from './types';
+import type { Book, BookMetadata, BookContent, Quote, Note, NotebookData, Theme, ThemeFont, GenerationStatus, QuizSettings } from './types';
 import { parseEpub } from './epubParser';
 import { parsePdf } from './pdfParser';
+import { loadQuizSettings, saveQuizSettings, shouldTriggerQuizForBook, markQuizShown, extractNotebookPlainText } from './utils/quizStorage';
 
 const FONTS: ThemeFont[] = [
     { name: 'Print Serif', sans: 'Inter', serif: 'Gentium Book Plus' },
@@ -128,6 +130,23 @@ const App: FC = () => {
   const [streak, setStreak] = useState(1);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [quizSettings, setQuizSettings] = useState<QuizSettings>(() =>
+    typeof window !== 'undefined'
+      ? loadQuizSettings()
+      : { enabled: true, questionCount: 3, frequency: 'daily', engagementPreference: 'auto' }
+  );
+  const [pendingQuiz, setPendingQuiz] = useState<{
+    book: Book;
+    bookKey: string;
+    quotes: Quote[];
+    notes: Note[];
+    notebookNotes: string;
+  } | null>(null);
+
+  const handleQuizSettingsChange = useCallback((next: QuizSettings) => {
+    setQuizSettings(next);
+    saveQuizSettings(next);
+  }, []);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [initialReaderNav, setInitialReaderNav] = useState<{ chapterId: string, searchText?: string } | null>(null);
   const [summaryBook, setSummaryBook] = useState<Book | null>(null);
@@ -581,8 +600,35 @@ const App: FC = () => {
         const content = await db.getBookContent(bookId);
         if (content && content.chapters && content.chapters.length > 0) {
             const latestMeta = library.find(b => b.id === bookId) || meta;
-            setSelectedBook({ ...latestMeta, ...content });
-            localStorage.setItem('zizhi-last-opened-book-id', bookId);
+            const fullBook: Book = { ...latestMeta, ...content };
+            const bookKey = getBookUniqueKey(latestMeta.title, latestMeta.author);
+            const cleanTitle = (latestMeta.title || '').trim().toLowerCase();
+
+            const bookQuotes = quotes.filter(q =>
+                q.bookId === latestMeta.id ||
+                (q.bookTitle && getBookUniqueKey(q.bookTitle, q.author) === bookKey) ||
+                (q.bookTitle && q.bookTitle.trim().toLowerCase() === cleanTitle)
+            );
+            const bookNotes = notes.filter(n =>
+                n.bookId === latestMeta.id ||
+                (n.bookTitle && getBookUniqueKey(n.bookTitle, n.author) === bookKey) ||
+                (n.bookTitle && n.bookTitle.trim().toLowerCase() === cleanTitle)
+            );
+
+            if (shouldTriggerQuizForBook(latestMeta, bookKey, bookQuotes.length, bookNotes.length, quizSettings)) {
+                markQuizShown(bookKey);
+                let notebookNotes = '';
+                try {
+                    const nb = await db.getNotebook(latestMeta.id);
+                    notebookNotes = extractNotebookPlainText(nb);
+                } catch {
+                    notebookNotes = '';
+                }
+                setPendingQuiz({ book: fullBook, bookKey, quotes: bookQuotes, notes: bookNotes, notebookNotes });
+            } else {
+                setSelectedBook(fullBook);
+                localStorage.setItem('zizhi-last-opened-book-id', bookId);
+            }
         } else {
             console.error(`Book content missing for ID: ${bookId}`);
             setToast({ message: "Book content missing locally. Please re-upload this book." });
@@ -837,7 +883,7 @@ const App: FC = () => {
                           }
                       }} />}
                       {activeTab === 'profile' && <ProfileView user={user} streak={streak} library={library} onShowAuth={() => setIsAuthModalOpen(true)} activity={[]} onSignOut={async () => { await firebaseLogout(); setUser(null); setHasEntered(false); setSelectedBook(null); localStorage.removeItem('zizhi-entered'); }} />}
-                      {activeTab === 'settings' && <SettingsView currentTheme={theme} onThemeChange={(t) => { setTheme(t); setColorScheme(t.id === 'nocturne' ? 'dark' : 'light'); localStorage.setItem('zizhi-theme', JSON.stringify(t)); }} themes={ATMOSPHERES} fonts={FONTS} textures={{}} />}
+                      {activeTab === 'settings' && <SettingsView currentTheme={theme} onThemeChange={(t) => { setTheme(t); setColorScheme(t.id === 'nocturne' ? 'dark' : 'light'); localStorage.setItem('zizhi-theme', JSON.stringify(t)); }} themes={ATMOSPHERES} fonts={FONTS} textures={{}} quizSettings={quizSettings} onQuizSettingsChange={handleQuizSettingsChange} />}
                   </Box>
               </main>
               {activeTab === 'library' && (
@@ -945,6 +991,29 @@ const App: FC = () => {
               return next;
           })} />}
           {summaryBook && <SummaryView book={summaryBook} onClose={() => setSummaryBook(null)} />}
+          {pendingQuiz && (
+            <div style={appStyles}>
+              <ReadingQuizModal
+                book={pendingQuiz.book}
+                bookKey={pendingQuiz.bookKey}
+                bookQuotes={pendingQuiz.quotes}
+                bookNotes={pendingQuiz.notes}
+                allQuotes={quotes}
+                allNotes={notes}
+                otherBooks={library}
+                notebookNotes={pendingQuiz.notebookNotes}
+                quizSettings={quizSettings}
+                questionCount={quizSettings.questionCount}
+                theme={theme}
+                onContinueToBook={() => {
+                  const targetBook = pendingQuiz.book;
+                  setPendingQuiz(null);
+                  setSelectedBook(targetBook);
+                  localStorage.setItem('zizhi-last-opened-book-id', targetBook.id);
+                }}
+              />
+            </div>
+          )}
           {toast && <Toast message={toast.message} action={toast.action} onClose={() => setToast(null)} />}
 
           <AnimatePresence>
